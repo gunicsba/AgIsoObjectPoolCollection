@@ -1,0 +1,17 @@
+id: "96e2fe5d"
+name: Input list encoding
+manufacturer: Open-Agriculture
+vt_version: 4
+source: |
+  Hand-made by tools/make_test_pools.py, to check that an open Input List shows its items as
+  the field does. Items in every 8-bit font type (Latin 1, 9, 2 and 4, Cyrillic, Greek), UTF-16
+  strings with CJK and symbols, plain pictures, and a NULL item before the current value.
+  Long lists are in test-long-input-list.
+public: true
+render:
+  data_mask_size: 480
+  softkey_count: 12
+  softkey_width: 60
+  softkey_height: 60
+known_issues:
+  - https://github.com/Open-Agriculture/AgIsoVirtualTerminal/pull/341

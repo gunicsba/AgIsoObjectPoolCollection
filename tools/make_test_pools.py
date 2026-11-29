@@ -146,12 +146,68 @@ def long_input_list():
     return pool(children, objects)
 
 
+def input_list_encoding():
+    """Input Lists with items in every 8-bit font type, in UTF-16, plain pictures and a NULL item.
+
+    Open each one on a VT to check that the drop down shows the items as the field does.
+    9100-9105 Latin 1, 9, 2, 4, Cyrillic, Greek. 9106 UTF-16. 9107 pictures. 9108 a NULL item, value item 4.
+    """
+    def text(object_id, value, font, encoding):
+        data = b"\xff\xfe" + value.encode("utf-16-le") if "utf-16" == encoding else value.encode(encoding)  # UTF-16 starts with the byte order mark
+        return (u16(object_id) + u8(11) + u16(220) + u16(28) + u8(1) + u16(font) + u8(1) + u16(0xFFFF) + u8(0) +
+                u16(len(data)) + data + u8(0))
+
+    def square(object_id, colour):
+        data = bytes(1 if abs(x - y) < 3 else colour for y in range(24) for x in range(24))
+        return u16(object_id) + u8(20) + u16(24) + u16(24) + u16(24) + u8(2) + u8(0) + u8(0) + u32(len(data)) + u8(0) + data
+
+    fonts = [0, 1, 2, 4, 5, 7]  # Font types, font attributes 100 + index
+    objects = [u16(100 + index) + u8(23) + u8(0) + u8(4) + u8(font_type) + u8(0) + u8(0) for index, font_type in enumerate(fonts)]
+    cases = [  # label, font, encoding, items
+        ("Latin 1", 100, "latin-1", ["Düngerstreuer", "Sämaschine ½", "Pflanzenöl"]),
+        ("Latin 9", 101, "iso8859_15", ["Préço € 12", "Œuvre", "Šárka"]),
+        ("Latin 2", 102, "iso8859_2", ["Árvíztűrő", "tükörfúrógép", "Łódź"]),
+        ("Latin 4", 103, "iso8859_4", ["Ūdens", "Grūdų", "Ķēķis"]),
+        ("Cyrillic", 104, "iso8859_5", ["Сеялка", "Опрыскиватель", "Жатка"]),
+        ("Greek", 105, "iso8859_7", ["Σπαρτική", "Ψεκαστικό", "Θεριζοαλωνιστική"]),
+        ("UTF-16", 100, "utf-16", ["Árvíztűrő", "Сеялка Ψεκ", "播种机 ✓ ✕"]),
+    ]
+    lists = []  # label, value, items
+    item_id = 9200
+    for label, font, encoding, values in cases:
+        items = []
+        for value in values:
+            objects.append(text(item_id, value, font, encoding))
+            items.append(item_id)
+            item_id += 1
+        lists.append((label, 1, items))
+    pictures = []
+    for colour in (2, 9, 12, 14):
+        objects.append(square(item_id, colour))
+        pictures.append(item_id)
+        item_id += 1
+    lists.append(("Pictures", 0, pictures))
+    objects.append(text(item_id, "After NULL", 100, "latin-1"))
+    lists.append(("NULL item", 3, [9200, 0xFFFF, 9201, item_id, 9202]))  # A NULL item gives no row
+    children = []
+    for index, (label, value, items) in enumerate(lists):
+        object_id = 9100 + index
+        y = 10 + index * 50
+        objects.append(u16(object_id) + u8(10) + u16(220) + u16(28) + u16(0xFFFF) + u8(value) + u8(len(items)) + u8(1) + u8(0) +
+                       b"".join(u16(item) for item in items))
+        objects.append(text(9150 + index, label, 100, "latin-1"))
+        children.append(u16(9150 + index) + i16(10) + i16(y))
+        children.append(u16(object_id) + i16(240) + i16(y))
+    return pool(children, objects)
+
+
 def main():
     pools = {
         "test-rectangle-line-suppression": rectangle_line_suppression(),
         "test-output-meter": output_meter(),
         "test-output-number-rounding": output_number_rounding(),
         "test-long-input-list": long_input_list(),
+        "test-input-list-encoding": input_list_encoding(),
     }
     for slug, data in pools.items():
         folder = ROOT / slug
