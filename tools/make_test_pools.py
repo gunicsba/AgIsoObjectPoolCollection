@@ -97,6 +97,75 @@ def output_number_rounding():
     return pool(children, objects)
 
 
+def output_string(object_id, width, height, text, font=100):
+    """A transparent Output String with the text."""
+    return (u16(object_id) + u8(11) + u16(width) + u16(height) + u8(1) + u16(font) + u8(1) + u16(0xFFFF) + u8(0) +
+            u16(len(text)) + text.encode("latin-1") + u8(0))
+
+
+def focus_frame():
+    """Input fields that look like plain text, as old pools draw them, a Button and a soft key.
+
+    Render it with vt-render --focus <id> to see the focus frame on one of them:
+    4001 Input Number, 4002 Input String, 4003 Input List, 4004 Input Boolean, 4005 Button, 5001 Key.
+    """
+    objects = [
+        u16(100) + u8(23) + u8(0) + u8(4) + u8(0) + u8(0) + u8(0),  # Font attributes: black 12x16
+        u16(4001) + u8(9) + u16(180) + u16(24) + u8(1) + u16(100) + u8(1) + u16(0xFFFF) + u32(1250) + u32(0) +
+        u32(100000) + i32(0) + f32(0.01) + u8(2) + u8(0) + u8(0) + u8(1) + u8(0),
+        u16(4002) + u8(8) + u16(180) + u16(24) + u8(1) + u16(100) + u16(0xFFFF) + u8(1) + u16(0xFFFF) + u8(0) +
+        u8(10) + b"Field 12  " + u8(1) + u8(0),
+        u16(4003) + u8(10) + u16(180) + u16(24) + u16(0xFFFF) + u8(0) + u8(2) + u8(1) + u8(0) + u16(4101) + u16(4102),
+        output_string(4101, 180, 24, "Select one"),
+        output_string(4102, 180, 24, "Seeder"),
+        u16(4004) + u8(7) + u8(1) + u16(24) + u16(100) + u16(0xFFFF) + u8(1) + u8(1) + u8(0),
+        u16(4005) + u8(6) + u16(120) + u16(40) + u8(7) + u8(0) + u8(1) + u8(0) + u8(1) + u8(0) + u16(4105) + i16(10) + i16(8),
+        output_string(4105, 100, 24, "Start"),
+        u16(2000) + u8(4) + u8(7) + u8(1) + u8(0) + u16(5001),  # Soft Key Mask with one Key
+        u16(5001) + u8(5) + u8(7) + u8(2) + u8(1) + u8(0) + u16(5101) + i16(4) + i16(18),
+        output_string(5101, 52, 24, "Next"),
+    ]
+    labels = ["Number", "String", "List", "Boolean"]
+    children = []
+    for row, label in enumerate(labels):
+        objects.append(output_string(4201 + row, 120, 24, label + ":"))
+        children.append(u16(4201 + row) + i16(20) + i16(30 + row * 50))
+        children.append(u16(4001 + row) + i16(160) + i16(30 + row * 50))
+    children.append(u16(4005) + i16(160) + i16(240))
+    working_set = u16(0) + u8(0) + u8(1) + u8(1) + u16(1000) + u8(0) + u8(0) + u8(0)
+    data_mask = u16(1000) + u8(1) + u8(1) + u16(2000) + u8(len(children)) + u8(0) + b"".join(children)
+    return working_set + data_mask + b"".join(objects)
+
+
+def string_wrap_strike_through():
+    """Crossed out strings, with and without Auto Wrap, in several justifications, next to a plain wrapped one."""
+    three_lines = "This auto wrapped string is crossed out and runs over three lines"
+    five_lines = "This bottom justified string wraps to five lines, but its object is only three lines high, so two lines are clipped"
+    cases = [  # x, y, width, height, font, options, justification, text
+        (10, 10, 220, 20, 100, 0, 0, "Crossed out, one line"),
+        (250, 10, 220, 20, 100, 0, 1, "Crossed out, middle"),
+        (10, 40, 220, 60, 100, 2, 0, three_lines),
+        (250, 40, 220, 60, 102, 2, 0, three_lines),  # Plain, for comparison
+        (10, 110, 220, 60, 100, 2, 5, three_lines),  # Middle, middle
+        (250, 110, 220, 60, 100, 2, 10, three_lines),  # Right, bottom
+        (10, 180, 220, 60, 100, 0, 0, "First line\r\nSecond line\r\nThird line"),
+        (250, 180, 220, 36, 100, 2, 8, five_lines),  # Left, bottom
+        (10, 250, 220, 60, 101, 2, 0, three_lines),  # Crossed out and underlined
+    ]
+    objects = [
+        u16(100) + u8(23) + u8(0) + u8(2) + u8(0) + u8(0x02) + u8(0),  # Font attributes: black 8x12, crossed out
+        u16(101) + u8(23) + u8(0) + u8(2) + u8(0) + u8(0x06) + u8(0),  # Font attributes: black 8x12, crossed out, underlined
+        u16(102) + u8(23) + u8(0) + u8(2) + u8(0) + u8(0) + u8(0),  # Font attributes: black 8x12
+    ]
+    children = []
+    for index, (x, y, width, height, font, options, justification, text) in enumerate(cases):
+        object_id = 6000 + index
+        objects.append(u16(object_id) + u8(11) + u16(width) + u16(height) + u8(7) + u16(font) + u8(options) + u16(0xFFFF) +
+                       u8(justification) + u16(len(text)) + text.encode("latin-1") + u8(0))
+        children.append(u16(object_id) + i16(x) + i16(y))
+    return pool(children, objects)
+
+
 def long_input_list():
     """Input Lists with 40 items, longer than the screen: text, pictures with text, no value, and near the bottom.
 
@@ -143,6 +212,88 @@ def long_input_list():
         objects.append(text(9150 + index, 200, 28, label))
         children.append(u16(9150 + index) + i16(10) + i16(y))
         children.append(u16(object_id) + i16(240) + i16(y))
+    return pool(children, objects)
+
+
+def label(object_id, width, height, text, font=100, background=1, options=1, justification=0):
+    """An Output String, transparent unless the options say otherwise."""
+    return (u16(object_id) + u8(11) + u16(width) + u16(height) + u8(background) + u16(font) + u8(options) + u16(0xFFFF) +
+            u8(justification) + u16(len(text)) + text.encode("latin-1") + u8(0))
+
+
+def button_border():
+    """Buttons with every border option, latched and released, and borders in the face or mask colour."""
+    cases = [  # background, border, options, font, text
+        (7, 0, 0x00, 100, "Silver, black"),
+        (7, 7, 0x00, 100, "Border = face"),
+        (1, 1, 0x00, 100, "White on white"),
+        (15, 15, 0x00, 101, "Navy, navy"),
+        (7, 0, 0x03, 100, "Latched"),
+        (15, 15, 0x03, 101, "Navy latched"),
+        (7, 0, 0x01, 100, "Latchable, off"),
+        (7, 0, 0x20, 100, "No border"),
+        (7, 0, 0x04, 100, "Suppress border"),
+        (7, 0, 0x10, 100, "Disabled"),
+        (7, 0, 0x08, 100, "Transparent"),
+    ]
+    objects = [
+        u16(100) + u8(23) + u8(0) + u8(2) + u8(0) + u8(0) + u8(0),  # Font attributes: black 8x12
+        u16(101) + u8(23) + u8(1) + u8(2) + u8(0) + u8(0) + u8(0),  # Font attributes: white 8x12
+    ]
+    children = []
+    for index, (background, border, options, font, text) in enumerate(cases):
+        object_id = 7000 + index
+        objects.append(u16(object_id) + u8(6) + u16(140) + u16(50) + u8(background) + u8(border) + u8(index + 1) + u8(options) +
+                       u8(1) + u8(0) + u16(object_id + 100) + i16(10) + i16(19))
+        objects.append(label(object_id + 100, 120, 12, text, font))
+        children.append(u16(object_id) + i16(10 + (index % 3) * 155) + i16(10 + (index // 3) * 65))
+    objects.append(u16(7020) + u8(6) + u16(24) + u16(24) + u8(7) + u8(0) + u8(20) + u8(0) + u8(0) + u8(0))  # Small, no label
+    children.append(u16(7020) + i16(330) + i16(220))
+    return pool(children, objects)
+
+
+def picture(object_id, size):
+    """A green square picture with a white diagonal, 8-bit colour."""
+    data = bytes(1 if abs(x - y) < 3 else 2 for y in range(size) for x in range(size))
+    return (u16(object_id) + u8(20) + u16(size) + u16(size) + u16(size) + u8(2) + u8(0) + u8(0) + u32(len(data)) + u8(0) + data)
+
+
+def input_list_marker():
+    """Input Lists with text, dark and picture items, enabled and disabled, and too small for the arrows."""
+    cases = [  # width, height, options, items, text
+        (180, 24, 1, [8000, 8001], "Text, enabled"),
+        (180, 24, 0, [8000, 8001], "Text, disabled"),
+        (180, 24, 1, [8002], "Black item, enabled"),
+        (48, 32, 1, [8003], "Picture 48x32"),
+        (24, 24, 1, [8004], "Picture 24x24"),
+        (20, 24, 1, [8005], "20 px wide"),
+        (180, 10, 1, [8006], "10 px high"),
+        (180, 24, 1, [8007], "Right justified"),
+        (180, 24, 1, [], "No items"),
+        (180, 60, 1, [8000], "60 px high"),
+    ]
+    objects = [
+        u16(100) + u8(23) + u8(0) + u8(2) + u8(0) + u8(0) + u8(0),  # Font attributes: black 8x12
+        u16(101) + u8(23) + u8(1) + u8(2) + u8(0) + u8(0) + u8(0),  # Font attributes: white 8x12
+        label(8000, 180, 24, "Seeder"),
+        label(8001, 180, 24, "Sprayer"),
+        label(8002, 180, 24, "Black background", 101, background=0, options=0),
+        u16(8003) + u8(3) + u16(48) + u16(32) + u8(0) + u8(1) + u8(0) + u16(8013) + i16(12) + i16(4),  # Container with the picture
+        picture(8004, 24),
+        label(8005, 20, 24, "AB"),
+        label(8006, 180, 10, "Ten"),
+        label(8007, 180, 24, "Right justified text", justification=2),
+        picture(8013, 24),
+    ]
+    children = []
+    for index, (width, height, options, items, text) in enumerate(cases):
+        object_id = 8100 + index
+        y = 10 + index * 40
+        objects.append(u16(object_id) + u8(10) + u16(width) + u16(height) + u16(0xFFFF) + u8(0) + u8(len(items)) + u8(options) +
+                       u8(0) + b"".join(u16(item) for item in items))
+        objects.append(label(object_id + 100, 200, 12, text))
+        children.append(u16(object_id + 100) + i16(10) + i16(y + 6))
+        children.append(u16(object_id) + i16(220) + i16(y))
     return pool(children, objects)
 
 
@@ -206,7 +357,11 @@ def main():
         "test-rectangle-line-suppression": rectangle_line_suppression(),
         "test-output-meter": output_meter(),
         "test-output-number-rounding": output_number_rounding(),
+        "test-focus-frame": focus_frame(),
+        "test-string-wrap-strike-through": string_wrap_strike_through(),
         "test-long-input-list": long_input_list(),
+        "test-button-border": button_border(),
+        "test-input-list-marker": input_list_marker(),
         "test-input-list-encoding": input_list_encoding(),
     }
     for slug, data in pools.items():
