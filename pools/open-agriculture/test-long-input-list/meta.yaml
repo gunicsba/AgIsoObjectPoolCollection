@@ -1,0 +1,16 @@
+id: "a42683ef"
+name: Long input list
+manufacturer: Open-Agriculture
+vt_version: 4
+source: |
+  Hand-made by tools/make_test_pools.py, to check a drop down or list that has to scroll.
+  Input Lists with 40 items: text with item 25 chosen, text with no value, pictures with text,
+  and text with the last item chosen, placed near the bottom of the data mask.
+public: true
+render:
+  data_mask_size: 480
+  softkey_count: 12
+  softkey_width: 60
+  softkey_height: 60
+known_issues:
+  - https://github.com/Open-Agriculture/AgIsoVirtualTerminal/pull/341
