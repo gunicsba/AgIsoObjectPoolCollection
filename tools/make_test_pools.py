@@ -203,9 +203,9 @@ def button_border():
     return pool(children, objects)
 
 
-def picture(object_id, size):
-    """A green square picture with a white diagonal, 8-bit colour."""
-    data = bytes(1 if abs(x - y) < 3 else 2 for y in range(size) for x in range(size))
+def picture(object_id, size, colour=2):
+    """A square picture with a white diagonal, 8-bit colour, green unless the colour says otherwise."""
+    data = bytes(1 if abs(x - y) < 3 else colour for y in range(size) for x in range(size))
     return (u16(object_id) + u8(20) + u16(size) + u16(size) + u16(size) + u8(2) + u8(0) + u8(0) + u32(len(data)) + u8(0) + data)
 
 
@@ -248,6 +248,69 @@ def input_list_marker():
     return pool(children, objects)
 
 
+def encoded_label(object_id, width, height, text, font, encoding):
+    """A transparent Output String in the encoding, UTF-16 with the byte order mark the standard asks for."""
+    value = b"\xff\xfe" + text.encode("utf-16-le") if "utf-16" == encoding else text.encode(encoding)
+    return u16(object_id) + u8(11) + u16(width) + u16(height) + u8(1) + u16(font) + u8(1) + u16(0xFFFF) + u8(0) + u16(len(value)) + value + u8(0)
+
+
+def input_list_content():
+    """Input Lists whose items use every font type, UTF-16 and pictures, to check the open drop down shows them as the field does."""
+    fonts = [(100, 0), (101, 1), (102, 2), (103, 4), (104, 5), (105, 7)]  # ID, font type
+    objects = [u16(font) + u8(23) + u8(0) + u8(3) + u8(font_type) + u8(0) + u8(0) for font, font_type in fonts]  # Black 12x16
+    texts = {  # font, encoding, items
+        "Latin 1": (100, "latin-1", ["Düngerstreuer", "Sämaschine ½", "Pflanzenöl"]),
+        "Latin 9": (101, "iso8859_15", ["Préço € 12", "Œuvre", "Šárka"]),
+        "Latin 2": (102, "iso8859_2", ["Árvíztűrő", "tükörfúrógép", "Łódź"]),
+        "Latin 4": (103, "iso8859_4", ["Ūdens", "Grūdų", "Ķēķis"]),
+        "Cyrillic": (104, "iso8859_5", ["Сеялка", "Опрыскиватель", "Жатка"]),
+        "Greek": (105, "iso8859_7", ["Σπαρτική", "Ψεκαστικό", "Θεριζοαλωνιστική"]),
+        "UTF-16": (100, "utf-16", ["Árvíztűrő", "Сеялка Ψεκ", "播种机 ✓ ✕"]),
+    }
+    lists = []  # label, value, items
+    item_id = 9000
+    for name, (font, encoding, items) in texts.items():
+        ids = []
+        for text in items:
+            objects.append(encoded_label(item_id, 220, 28, text, font, encoding))
+            ids.append(item_id)
+            item_id += 1
+        lists.append((name, 1, ids))
+    pictures = []
+    for colour in (2, 9, 12, 14):  # Green, red, blue, olive
+        objects.append(picture(item_id, 24, colour))
+        pictures.append(item_id)
+        item_id += 1
+    lists.append(("Pictures", 0, pictures))
+    rows = []
+    for index, text in enumerate(("Seeder", "Sprayer", "Mower")):
+        objects.append(u16(item_id) + u8(3) + u16(220) + u16(28) + u8(0) + u8(2) + u8(0) +
+                       u16(pictures[index]) + i16(2) + i16(2) + u16(item_id + 1) + i16(34) + i16(0))
+        objects.append(encoded_label(item_id + 1, 180, 28, text, 100, "latin-1"))
+        rows.append(item_id)
+        item_id += 2
+    lists.append(("Picture + text", 255, rows))
+    long_items = []
+    for index in range(20):
+        if index % 2:
+            objects.append(encoded_label(item_id, 220, 28, f"Row {index + 1:2} ő ű", 102, "iso8859_2"))
+        else:
+            objects.append(encoded_label(item_id, 220, 28, f"Row {index + 1:2} ő ű Ж", 100, "utf-16"))
+        long_items.append(0xFFFF if 3 == index else item_id)  # A NULL item gives no row
+        item_id += 1
+    lists.append(("20, value 12", 12, long_items))
+    children = []
+    for index, (name, value, items) in enumerate(lists):
+        object_id = 9500 + index
+        y = 10 + index * 46
+        objects.append(u16(object_id) + u8(10) + u16(220) + u16(28) + u16(0xFFFF) + u8(value) + u8(len(items)) + u8(1) +
+                       u8(0) + b"".join(u16(item) for item in items))
+        objects.append(label(object_id + 100, 200, 16, name))
+        children.append(u16(object_id + 100) + i16(10) + i16(y + 8))
+        children.append(u16(object_id) + i16(220) + i16(y))
+    return pool(children, objects)
+
+
 def main():
     pools = {
         "test-rectangle-line-suppression": rectangle_line_suppression(),
@@ -257,6 +320,7 @@ def main():
         "test-string-wrap-strike-through": string_wrap_strike_through(),
         "test-button-border": button_border(),
         "test-input-list-marker": input_list_marker(),
+        "test-input-list-content": input_list_content(),
     }
     for slug, data in pools.items():
         folder = ROOT / slug
